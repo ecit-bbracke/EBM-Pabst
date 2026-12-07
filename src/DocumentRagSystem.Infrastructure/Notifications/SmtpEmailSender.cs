@@ -49,7 +49,7 @@ public sealed class SmtpEmailSender : IEmailSender
         var smtp = _options.Smtp;
         var fromAddress = !string.IsNullOrWhiteSpace(smtp.FromAddress)
             ? smtp.FromAddress.Trim()
-            : "xjs@ecitsoftware.com";
+            : "ebm@ecitsoftware.com";
 
         var fromName = !string.IsNullOrWhiteSpace(smtp.FromName)
             ? smtp.FromName.Trim()
@@ -72,7 +72,7 @@ public sealed class SmtpEmailSender : IEmailSender
             message.To.Add(r);
         }
 
-        var host = !string.IsNullOrWhiteSpace(smtp.Host) ? smtp.Host.Trim() : "smtp.sendgrid.net";
+        var host = !string.IsNullOrWhiteSpace(smtp.Host) ? smtp.Host.Trim() : "smtp.eu.sendgrid.net";
         var port = smtp.Port > 0 ? smtp.Port : 587;
 
         using var client = new SmtpClient(host, port)

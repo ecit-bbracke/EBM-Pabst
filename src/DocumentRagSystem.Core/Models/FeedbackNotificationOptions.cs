@@ -26,7 +26,7 @@ public sealed class FeedbackNotificationOptions
 /// </summary>
 public sealed class SmtpOptions
 {
-    public string Host { get; set; } = "smtp.sendgrid.net";
+    public string Host { get; set; } = "smtp.eu.sendgrid.net";
 
     public int Port { get; set; } = 587;
 
@@ -36,7 +36,7 @@ public sealed class SmtpOptions
 
     public string Password { get; set; } = string.Empty;
 
-    public string FromAddress { get; set; } = "xjs@ecitsoftware.com";
+    public string FromAddress { get; set; } = "ebm@ecitsoftware.com";
 
     public string FromName { get; set; } = "ebm-papst Portal Feedback";
 }

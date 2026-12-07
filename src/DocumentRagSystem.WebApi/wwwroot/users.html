@@ -39,7 +39,7 @@
     <main class="container mx-auto px-6 py-8 flex-1 grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <!-- Venstre side: Opret bruger, Brugerliste & Feedback (2/3 bredde) -->
-        <div class="lg:col-span-2 space-y-6">
+        <div class="lg:col-span-2 space-y-6 min-w-0">
 
             <!-- Top Section: Create User Card -->
             <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 p-6">
@@ -175,7 +175,7 @@
             </div>
 
             <!-- Feedback Table Card -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden min-w-0">
                 <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                     <div>
                         <h2 class="text-base font-semibold text-slate-900 flex items-center">
@@ -204,39 +204,49 @@
                 <div id="feedback-status" class="hidden m-4 p-3 rounded-lg text-xs"></div>
 
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm text-slate-600">
-                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <table class="w-full text-left text-sm text-slate-600 table-fixed">
+                        <colgroup>
+                            <col style="width: 110px;">
+                            <col style="width: 22%;">
+                            <col style="width: 40%;">
+                            <col style="width: 28%;">
+                            <col style="width: 50px;">
+                        </colgroup>
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                             <tr>
-                                <th onclick="sortFeedback('created_at')" class="px-6 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter tidspunkt">
-                                    <div class="flex items-center space-x-1.5">
+                                <th onclick="sortFeedback('created_at')" class="px-3 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter tidspunkt">
+                                    <div class="flex items-center space-x-1">
                                         <span>Tidspunkt</span>
                                         <i id="feedback-sort-icon-created_at" class="fa-solid fa-sort-down text-emerald-600 text-xs"></i>
                                     </div>
                                 </th>
-                                <th onclick="sortFeedback('user')" class="px-6 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter bruger">
-                                    <div class="flex items-center space-x-1.5">
+                                <th onclick="sortFeedback('user')" class="px-3 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter bruger">
+                                    <div class="flex items-center space-x-1">
                                         <span>Bruger</span>
                                         <i id="feedback-sort-icon-user" class="fa-solid fa-sort text-slate-300 group-hover:text-slate-400 text-xs"></i>
                                     </div>
                                 </th>
-                                <th onclick="sortFeedback('comment')" class="px-6 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter kommentar">
-                                    <div class="flex items-center space-x-1.5">
+                                <th onclick="sortFeedback('comment')" class="px-3 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter kommentar">
+                                    <div class="flex items-center space-x-1">
                                         <span>Kommentar</span>
                                         <i id="feedback-sort-icon-comment" class="fa-solid fa-sort text-slate-300 group-hover:text-slate-400 text-xs"></i>
                                     </div>
                                 </th>
-                                <th onclick="sortFeedback('context')" class="px-6 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter søgekontekst">
-                                    <div class="flex items-center space-x-1.5">
+                                <th onclick="sortFeedback('context')" class="px-3 py-3 cursor-pointer select-none hover:bg-slate-100/80 transition-colors group" title="Klik for at sortere efter søgekontekst">
+                                    <div class="flex items-center space-x-1">
                                         <span>Søgekontekst</span>
                                         <i id="feedback-sort-icon-context" class="fa-solid fa-sort text-slate-300 group-hover:text-slate-400 text-xs"></i>
                                     </div>
                                 </th>
-                                <th class="px-6 py-3 text-right">Handlinger</th>
+                                <th class="px-2 py-3 text-center" title="Handlinger">
+                                    <span class="sr-only">Handlinger</span>
+                                    <i class="fa-solid fa-ellipsis-vertical text-slate-400"></i>
+                                </th>
                             </tr>
                         </thead>
                         <tbody id="feedback-table-body" class="divide-y divide-slate-100">
                             <tr>
-                                <td colspan="5" class="px-6 py-8 text-center text-slate-400 text-xs">
+                                <td colspan="5" class="px-3 py-8 text-center text-slate-400 text-xs">
                                     <i class="fa-solid fa-spinner animate-spin mr-2"></i> Indlæser feedback...
                                 </td>
                             </tr>
@@ -554,35 +564,35 @@
 
                 return `
                     <tr class="hover:bg-slate-50/60 transition">
-                        <td class="px-6 py-4 align-middle whitespace-nowrap">
-                            <div class="font-semibold text-slate-800 text-xs">${escapeHtml(formattedDate)}</div>
+                        <td class="px-3 py-3 align-middle whitespace-nowrap">
+                            <div class="font-semibold text-slate-800 text-[11px]">${escapeHtml(formattedDate)}</div>
                         </td>
-                        <td class="px-6 py-4 align-middle">
-                            <div class="text-xs font-semibold text-slate-800 truncate max-w-xs" title="${escapeHtml(userFullTitle)}">${userCellContent}</div>
+                        <td class="px-3 py-3 align-middle min-w-0">
+                            <div class="text-xs font-semibold text-slate-800 truncate" title="${escapeHtml(userFullTitle)}">${userCellContent}</div>
                         </td>
-                        <td class="px-6 py-4 align-middle">
-                            <p class="text-xs text-slate-800 leading-relaxed max-w-xs break-words">${commentPreview}</p>
+                        <td class="px-3 py-3 align-middle min-w-0">
+                            <p class="text-xs text-slate-800 leading-relaxed break-words line-clamp-2">${commentPreview}</p>
                         </td>
-                        <td class="px-6 py-4 align-middle">
-                            <div class="flex items-center space-x-1.5">
-                                <div class="text-xs text-slate-700 font-medium truncate max-w-[200px]" title="${escapeHtml(promptText)}">
+                        <td class="px-3 py-3 align-middle min-w-0">
+                            <div class="flex items-center space-x-1 min-w-0">
+                                <div class="text-xs text-slate-700 font-medium truncate flex-1 min-w-0" title="${escapeHtml(promptText)}">
                                     ${promptPreview}
                                 </div>
-                                <button onclick="openFeedbackDetails('${escapeHtml(fb.id)}')" class="text-brand-600 hover:text-brand-800 p-1 rounded-md hover:bg-brand-50 transition flex-shrink-0" title="Vis feedback detaljer">
+                                <button onclick="openFeedbackDetails('${escapeHtml(fb.id)}')" class="text-brand-600 hover:text-brand-800 p-1 rounded-md hover:bg-brand-50 transition shrink-0" title="Vis feedback detaljer">
                                     <i class="fa-solid fa-magnifying-glass text-xs"></i>
                                 </button>
                                 ${promptText.trim()
-                                    ? `<button onclick="replayFeedbackPrompt('${escapeHtml(fb.id)}')" class="text-brand-600 hover:text-brand-800 p-1 rounded-md hover:bg-brand-50 transition flex-shrink-0" title="Gentag søgning i Chat Assistent">
+                                    ? `<button onclick="replayFeedbackPrompt('${escapeHtml(fb.id)}')" class="text-brand-600 hover:text-brand-800 p-1 rounded-md hover:bg-brand-50 transition shrink-0" title="Gentag søgning i Chat Assistent">
                                            <i class="fa-solid fa-comments text-xs"></i>
                                        </button>`
-                                    : `<button disabled class="text-slate-300 p-1 rounded-md cursor-not-allowed flex-shrink-0" title="Ingen prompt registreret">
+                                    : `<button disabled class="text-slate-300 p-1 rounded-md cursor-not-allowed shrink-0" title="Ingen prompt registreret">
                                            <i class="fa-solid fa-comments text-xs"></i>
                                        </button>`
                                 }
                             </div>
                         </td>
-                        <td class="px-6 py-4 text-right align-middle">
-                            <button onclick="deleteFeedback('${fb.id}')" class="text-red-600 hover:text-red-800 p-1.5 rounded-lg hover:bg-red-50 transition" title="Slet feedback">
+                        <td class="px-2 py-3 text-center align-middle shrink-0">
+                            <button onclick="deleteFeedback('${fb.id}')" class="text-red-600 hover:text-red-800 p-1 rounded-lg hover:bg-red-50 transition" title="Slet feedback">
                                 <i class="fa-solid fa-trash-can text-xs"></i>
                             </button>
                         </td>
