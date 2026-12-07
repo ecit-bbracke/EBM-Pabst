@@ -476,6 +476,9 @@ builder.Services.AddHealthChecks()
 // Register Validators
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
+// High-performance pooled memory streams for sanitizers and stream processing
+builder.Services.AddSingleton<Microsoft.IO.RecyclableMemoryStreamManager>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
@@ -489,6 +492,12 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
 });
+
+// Global API exception handling with TraceId correlation and structured error reporting
+app.UseApiExceptionHandling();
+
+// Sanitize incoming JSON requests (strips non-breaking spaces, unwraps double-serialized payloads)
+app.UseJsonSanitizer();
 
 // Security Headers Middleware
 app.Use(async (context, next) =>
