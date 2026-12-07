@@ -124,7 +124,6 @@ Output JSON object:
         {
             stopwatch.Stop();
             _logger?.LogWarning(ex, "[EvidenceEvaluator] Error after {DurationMs}ms: {Message}.", stopwatch.ElapsedMilliseconds, ex.Message);
-            Console.WriteLine($"Error in EvidenceEvaluator: {ex.Message}");
         }
 
         return new List<EvidenceClaim>();
@@ -137,7 +136,7 @@ Output JSON object:
 
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
-        // 1. Try standard deserialization as List<EvidenceClaim>
+        // 1. Try standard deserialization as List<EvidenceClaim> or EvidenceClaimsEnvelope
         try
         {
             var listResult = JsonSerializer.Deserialize<List<EvidenceClaim>>(rawContent, options);
@@ -149,55 +148,72 @@ Output JSON object:
             // Ignore and proceed to defensive recovery
         }
 
-        // 2. Defensive regex recovery of individual completed claim objects
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<EvidenceClaimsEnvelope>(rawContent, options);
+            if (envelope?.Claims != null && envelope.Claims.Count > 0)
+                return envelope.Claims;
+        }
+        catch
+        {
+            // Ignore and proceed to defensive recovery
+        }
+
+        // 2. Defensive recovery of individual completed claim objects
         // If the LLM ran out of tokens while generating claim #N, earlier claims are fully valid JSON objects.
         try
         {
             var claims = new List<EvidenceClaim>();
-            var claimRegex = new System.Text.RegularExpressions.Regex(
-                @"\{\s*""claim""\s*:\s*""(?<claim>(?:\\.|[^""\\])*)""\s*,\s*""status""\s*:\s*""(?<status>[A-Z]+)""(?:[^{}]*?""reason""\s*:\s*""(?<reason>(?:\\.|[^""\\])*)"")?(?:[^{}]*?""sources""\s*:\s*\[(?<sources>[^\]]*)\])?\s*\}",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+            var objectMatches = System.Text.RegularExpressions.Regex.Matches(
+                rawContent,
+                @"\{[^{}]*""claim""[^{}]*""status""[^{}]*\}|\{[^{}]*""status""[^{}]*""claim""[^{}]*\}",
+                System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-            var matches = claimRegex.Matches(rawContent);
-            if (matches.Count > 0)
+            foreach (System.Text.RegularExpressions.Match m in objectMatches)
             {
-                foreach (System.Text.RegularExpressions.Match m in matches)
+                try
                 {
-                    var claimText = System.Text.RegularExpressions.Regex.Unescape(m.Groups["claim"].Value);
-                    var status = m.Groups["status"].Value.ToUpperInvariant();
-                    var reason = m.Groups["reason"].Success ? System.Text.RegularExpressions.Regex.Unescape(m.Groups["reason"].Value) : string.Empty;
-                    var sources = new List<string>();
-
-                    if (m.Groups["sources"].Success && !string.IsNullOrWhiteSpace(m.Groups["sources"].Value))
+                    var parsedClaim = JsonSerializer.Deserialize<EvidenceClaim>(m.Value, options);
+                    if (parsedClaim != null && !string.IsNullOrWhiteSpace(parsedClaim.Claim) && !string.IsNullOrWhiteSpace(parsedClaim.Status))
                     {
-                        var srcMatches = System.Text.RegularExpressions.Regex.Matches(m.Groups["sources"].Value, @"""(?<src>(?:\\.|[^""\\])*)""");
-                        foreach (System.Text.RegularExpressions.Match sm in srcMatches)
-                        {
-                            sources.Add(System.Text.RegularExpressions.Regex.Unescape(sm.Groups["src"].Value));
-                        }
+                        claims.Add(parsedClaim);
                     }
-
-                    claims.Add(new EvidenceClaim(claimText, status, reason, sources));
                 }
-
-                if (claims.Count > 0)
-                    return claims;
+                catch
+                {
+                    // Ignore unparseable fragment
+                }
             }
+
+            if (claims.Count > 0)
+                return claims;
 
             // 3. Bracket-closing repair: find last complete object and close enclosing array and object
             var lastBrace = rawContent.LastIndexOf('}');
             if (lastBrace > 0)
             {
                 var candidate = rawContent.Substring(0, lastBrace + 1);
+                var isArray = candidate.TrimStart().StartsWith('[');
+
                 if (!candidate.Contains(']'))
                     candidate += "]";
-                if (!candidate.TrimEnd().EndsWith("}"))
-                    candidate += "}";
 
-                var repairedEnvelope = JsonSerializer.Deserialize<EvidenceClaimsEnvelope>(candidate, options);
-                if (repairedEnvelope?.Claims != null && repairedEnvelope.Claims.Count > 0)
+                if (isArray)
                 {
-                    return repairedEnvelope.Claims;
+                    var listResult = JsonSerializer.Deserialize<List<EvidenceClaim>>(candidate, options);
+                    if (listResult != null && listResult.Count > 0)
+                        return listResult;
+                }
+                else
+                {
+                    if (!candidate.TrimEnd().EndsWith("}"))
+                        candidate += "}";
+
+                    var repairedEnvelope = JsonSerializer.Deserialize<EvidenceClaimsEnvelope>(candidate, options);
+                    if (repairedEnvelope?.Claims != null && repairedEnvelope.Claims.Count > 0)
+                    {
+                        return repairedEnvelope.Claims;
+                    }
                 }
             }
         }

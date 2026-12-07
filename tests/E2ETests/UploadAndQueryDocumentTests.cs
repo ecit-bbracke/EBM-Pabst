@@ -316,16 +316,17 @@ public class UploadAndQueryDocumentTests : IClassFixture<WebApplicationFactory<P
     [Fact]
     public async Task UploadPdf_WhenNonEnglish_SavesFile_AndSkipsEmbedding()
     {
-        // Arrange
-        var testDataPath = GetTestDataPath("sample_da.pdf");
-        Assert.True(File.Exists(testDataPath), $"Test data PDF not found at: {testDataPath}");
-
-        var pdfContent = await File.ReadAllBytesAsync(testDataPath);
+        // Arrange - generate a genuine German PDF datasheet (German documents are skipped from vector index)
+        var pdfBuilder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var page = pdfBuilder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        var font = pdfBuilder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        page.AddText("Produktdatenblatt und technische Beschreibung. Der Ventilator ist fuer den industriellen Einsatz geeignet. Betriebsdaten und Nennspannung 230V. Foerdervolumen und Drehzahl. Nennspannung Leistung Strom Drehrichtung Abmessungen Kennlinie.", 12, new UglyToad.PdfPig.Core.PdfPoint(50, 700), font);
+        var pdfContent = pdfBuilder.Build();
 
         using var content = new MultipartFormDataContent();
         var fileContent = new ByteArrayContent(pdfContent);
         fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
-        var nonEnglishFileName = "Data_sheet_DA_-_8300100049.pdf";
+        var nonEnglishFileName = "Data_sheet_DE_-_8300100049.pdf";
         content.Add(fileContent, "file", nonEnglishFileName);
 
         // Act - Upload the PDF
@@ -335,7 +336,7 @@ public class UploadAndQueryDocumentTests : IClassFixture<WebApplicationFactory<P
         var uploadedDoc = await uploadResponse.Content.ReadFromJsonAsync<Document>();
         Assert.NotNull(uploadedDoc);
         Assert.Equal(DocumentStatus.Skipped, uploadedDoc.Status);
-        Assert.Equal("da", uploadedDoc.Language);
+        Assert.Equal("de", uploadedDoc.Language);
         Assert.NotNull(uploadedDoc.FilePath);
 
         // Verify the physical file was saved to the uploads directory
@@ -354,7 +355,7 @@ public class UploadAndQueryDocumentTests : IClassFixture<WebApplicationFactory<P
         Assert.NotNull(statusResult);
         Assert.True(statusResult.HasBeenUploaded);
         Assert.Equal("Skipped", statusResult.Status);
-        Assert.Equal("da", statusResult.Language);
+        Assert.Equal("de", statusResult.Language);
     }
 
     [Fact]

@@ -100,4 +100,85 @@ public class EvidenceEvaluatorLenientRecoveryTests
         result[0].Claim.Should().Be("Blæseren yder 11760 m3/h");
         result[0].Status.Should().Be("SUPPORTED");
     }
+
+    [Fact]
+    public async Task evaluateEvidenceAsync_whenPropertiesInReversedOrderAndTruncated_shouldRecoverClaims()
+    {
+        // GIVEN a truncated JSON response where "status" appears before "claim":
+        const string reversedOrderJson = """
+        {
+          "claims": [
+            {
+              "status": "SUPPORTED",
+              "claim": "Spænding er 230 VAC",
+              "sources": ["datasheet.pdf"]
+            },
+            {
+              "status": "DERIVED",
+              "claim": "Ufuldstændig på grund af afbrydelse
+        """;
+
+        var mockLlmClient = new Mock<ILlmClient>();
+        var metadata = new LlmExecutionMetadata("Gemini", "gemini-3.6-flash", 500, 100, 100, false, 1);
+        var failMeta = metadata with { StructuredOutputValid = false, Error = "Truncated" };
+
+        mockLlmClient
+            .Setup(c => c.GenerateStructuredAsync<EvidenceClaimsEnvelope>(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmStructuredResult<EvidenceClaimsEnvelope>(null, failMeta, reversedOrderJson, IsSuccess: false, ErrorMessage: "Truncated"));
+
+        var evaluator = new EvidenceEvaluator(mockLlmClient.Object);
+        var chunks = new List<DocumentChunk>
+        {
+            new("1", "doc1", "230 VAC", 0, "datasheet.pdf")
+        };
+
+        // WHEN we evaluate evidence:
+        var result = await evaluator.EvaluateEvidenceAsync("Spænding?", "230V", chunks);
+
+        // THEN the completed claim with reversed property order must be recovered:
+        result.Should().NotBeNull();
+        result.Should().HaveCount(1);
+        result[0].Claim.Should().Be("Spænding er 230 VAC");
+        result[0].Status.Should().Be("SUPPORTED");
+    }
+
+    [Fact]
+    public async Task evaluateEvidenceAsync_whenRawArrayReturnedAndTruncated_shouldRecoverClaims()
+    {
+        // GIVEN a truncated response formatted as a raw array instead of an envelope object:
+        const string rawArrayTruncatedJson = """
+        [
+          {
+            "claim": "Luftmængde er 1000 m3/h",
+            "status": "SUPPORTED",
+            "reason": "Målt ved 100 Pa",
+            "sources": ["curve.pdf"]
+          },
+          {
+            "claim": "Strøm er 2.5A
+        """;
+
+        var mockLlmClient = new Mock<ILlmClient>();
+        var metadata = new LlmExecutionMetadata("Gemini", "gemini-3.6-flash", 500, 100, 100, false, 1);
+        var failMeta = metadata with { StructuredOutputValid = false, Error = "Truncated array" };
+
+        mockLlmClient
+            .Setup(c => c.GenerateStructuredAsync<EvidenceClaimsEnvelope>(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmStructuredResult<EvidenceClaimsEnvelope>(null, failMeta, rawArrayTruncatedJson, IsSuccess: false, ErrorMessage: "Truncated array"));
+
+        var evaluator = new EvidenceEvaluator(mockLlmClient.Object);
+        var chunks = new List<DocumentChunk>
+        {
+            new("1", "doc1", "1000 m3/h", 0, "curve.pdf")
+        };
+
+        // WHEN evaluated:
+        var result = await evaluator.EvaluateEvidenceAsync("Luftmængde?", "1000", chunks);
+
+        // THEN the first claim must be recovered from the array:
+        result.Should().NotBeNull();
+        result.Should().HaveCount(1);
+        result[0].Claim.Should().Be("Luftmængde er 1000 m3/h");
+        result[0].Status.Should().Be("SUPPORTED");
+    }
 }

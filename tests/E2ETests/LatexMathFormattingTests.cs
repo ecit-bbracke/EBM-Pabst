@@ -57,7 +57,7 @@ public class LatexMathFormattingTests
         mockLlm.Setup(x => x.GenerateTextAsync(It.IsAny<LlmRequest>(), It.IsAny<CancellationToken>()))
             .Callback<LlmRequest, CancellationToken>((req, _) =>
             {
-                capturedPrompt = req.Messages.Last().Content;
+                capturedPrompt = $"{req.SystemInstruction}\n{req.Messages.Last().Content}";
             })
             .ReturnsAsync(new LlmTextResult("ok", metadata));
 
