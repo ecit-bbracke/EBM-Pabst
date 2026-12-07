@@ -142,7 +142,7 @@ Output JSON:
                 requireJson: true,
                 systemInstruction: SystemInstruction,
                 temperature: 0.0,
-                maxOutputTokens: 256);
+                maxOutputTokens: 512);
 
             var structuredRes = await _llmClient.GenerateStructuredAsync<InputGovernorResult>(req);
             stopwatch.Stop();
