@@ -98,61 +98,69 @@ public sealed class GeminiLlmClient : ILlmClient
         {
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelToUse}:generateContent?key={_apiKey}";
 
-            object requestBody;
+            var userContentText = !string.IsNullOrWhiteSpace(request.SystemInstruction)
+                ? FormatUserMessagesOnly(request.Messages)
+                : prompt;
+
+            if (string.IsNullOrWhiteSpace(userContentText))
+            {
+                userContentText = prompt;
+            }
+
+            var requestPayload = new Dictionary<string, object>
+            {
+                ["contents"] = new[]
+                {
+                    new
+                    {
+                        parts = new[]
+                        {
+                            new { text = userContentText }
+                        }
+                    }
+                }
+            };
+
+            // Native Gemini system_instruction enables Prefix KV-Caching in Google's datacenter
+            if (!string.IsNullOrWhiteSpace(request.SystemInstruction))
+            {
+                requestPayload["system_instruction"] = new
+                {
+                    parts = new[]
+                    {
+                        new { text = request.SystemInstruction }
+                    }
+                };
+            }
+
             if (request.RequireJson)
             {
-                requestBody = new
+                requestPayload["generationConfig"] = new
                 {
-                    contents = new[]
+                    responseMimeType = "application/json",
+                    temperature = request.Temperature ?? 0.0,
+                    maxOutputTokens = request.MaxOutputTokens ?? 2048,
+                    thinkingConfig = new
                     {
-                        new
-                        {
-                            parts = new[]
-                            {
-                                new { text = prompt }
-                            }
-                        }
-                    },
-                    generationConfig = new
-                    {
-                        responseMimeType = "application/json",
-                        temperature = request.Temperature ?? 0.0,
-                        maxOutputTokens = request.MaxOutputTokens ?? 2048,
-                        thinkingConfig = new
-                        {
-                            thinkingBudget = 0
-                        }
+                        thinkingBudget = 0
                     }
                 };
             }
             else
             {
-                requestBody = new
+                requestPayload["generationConfig"] = new
                 {
-                    contents = new[]
+                    temperature = request.Temperature ?? 0.2,
+                    topP = 0.95,
+                    maxOutputTokens = request.MaxOutputTokens ?? 4096,
+                    thinkingConfig = new
                     {
-                        new
-                        {
-                            parts = new[]
-                            {
-                                new { text = prompt }
-                            }
-                        }
-                    },
-                    generationConfig = new
-                    {
-                        temperature = request.Temperature ?? 0.2,
-                        topP = 0.95,
-                        maxOutputTokens = request.MaxOutputTokens ?? 4096,
-                        thinkingConfig = new
-                        {
-                            thinkingBudget = 0
-                        }
+                        thinkingBudget = 0
                     }
                 };
             }
 
-            using var response = await _httpClient.PostAsJsonAsync(url, requestBody, cancellationToken);
+            using var response = await _httpClient.PostAsJsonAsync(url, requestPayload, cancellationToken);
             stopwatch.Stop();
 
             if (!response.IsSuccessStatusCode)
@@ -328,19 +336,28 @@ public sealed class GeminiLlmClient : ILlmClient
 
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelToUse}:streamGenerateContent?alt=sse&key={_apiKey}";
 
-        var requestBody = new
+        var userContentText = !string.IsNullOrWhiteSpace(request.SystemInstruction)
+            ? FormatUserMessagesOnly(request.Messages)
+            : prompt;
+
+        if (string.IsNullOrWhiteSpace(userContentText))
         {
-            contents = new[]
+            userContentText = prompt;
+        }
+
+        var requestPayload = new Dictionary<string, object>
+        {
+            ["contents"] = new[]
             {
                 new
                 {
                     parts = new[]
                     {
-                        new { text = prompt }
+                        new { text = userContentText }
                     }
                 }
             },
-            generationConfig = new
+            ["generationConfig"] = new
             {
                 temperature = request.Temperature ?? 0.2,
                 topP = 0.95,
@@ -352,9 +369,20 @@ public sealed class GeminiLlmClient : ILlmClient
             }
         };
 
+        if (!string.IsNullOrWhiteSpace(request.SystemInstruction))
+        {
+            requestPayload["system_instruction"] = new
+            {
+                parts = new[]
+                {
+                    new { text = request.SystemInstruction }
+                }
+            };
+        }
+
         var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
         {
-            Content = JsonContent.Create(requestBody)
+            Content = JsonContent.Create(requestPayload)
         };
 
         using var response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -415,6 +443,19 @@ public sealed class GeminiLlmClient : ILlmClient
                 }
             }
         }
+    }
+
+    private static string FormatUserMessagesOnly(IReadOnlyList<LlmMessage> messages)
+    {
+        var sb = new StringBuilder();
+        foreach (var msg in messages)
+        {
+            if (!string.Equals(msg.Role, "system", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.AppendLine(msg.Content);
+            }
+        }
+        return sb.ToString().Trim();
     }
 
     private static string FormatMessagesToPrompt(IReadOnlyList<LlmMessage> messages, string? systemInstruction)
