@@ -1248,6 +1248,10 @@
                 });
 
                 if (!response.ok || !response.body) {
+                    if (response.status === 401) {
+                        window.location.href = '/login.html';
+                        return;
+                    }
                     throw new Error(`Streaming fejl: ${response.statusText}`);
                 }
 
@@ -1381,7 +1385,19 @@
                     });
 
                     if (!fallbackResponse.ok) {
-                        throw new Error(await fallbackResponse.text() || 'Kunne ikke fuldføre anmodningen');
+                        if (fallbackResponse.status === 401) {
+                            window.location.href = '/login.html';
+                            return;
+                        }
+                        const errRaw = await fallbackResponse.text();
+                        let errMsg = 'Kunne ikke fuldføre anmodningen';
+                        try {
+                            const errObj = JSON.parse(errRaw);
+                            errMsg = errObj.message || errObj.detail || errObj.title || errMsg;
+                        } catch {
+                            if (errRaw && errRaw.trim()) errMsg = errRaw;
+                        }
+                        throw new Error(errMsg);
                     }
 
                     const data = await fallbackResponse.json();

@@ -90,7 +90,7 @@ public static class QueryEndpoints
                     !UserSecurityHelper.IsUserAdmin(user) &&
                     !isApiKey)
                 {
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    return Results.Json(new { message = "Du har ikke adgang til denne samtale. Klik på 'Ny chat' for at starte en ny.", code = "CONVERSATION_FORBIDDEN" }, statusCode: StatusCodes.Status403Forbidden);
                 }
                 initialConversationState = existingState;
             }
@@ -372,7 +372,7 @@ public static class QueryEndpoints
                     !UserSecurityHelper.IsUserAdmin(httpContext.User) &&
                     !isApiKey)
                 {
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    return Results.Json(new { message = "Du har ikke adgang til denne samtale. Klik på 'Ny chat' for at starte en ny.", code = "CONVERSATION_FORBIDDEN" }, statusCode: StatusCodes.Status403Forbidden);
                 }
                 initialConversationState = existingState;
             }

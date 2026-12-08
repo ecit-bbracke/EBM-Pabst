@@ -28,6 +28,7 @@ using DocumentRagSystem.WebApi.HostedServices;
 using DocumentRagSystem.WebApi.Middleware;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -478,6 +479,15 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 // High-performance pooled memory streams for sanitizers and stream processing
 builder.Services.AddSingleton<Microsoft.IO.RecyclableMemoryStreamManager>();
+
+// Persist Data Protection keys to survive container rebuilds and prevent cookie invalidation
+var keysDir = Directory.Exists("/app/data")
+    ? "/app/data/keys"
+    : Path.Combine(AppContext.BaseDirectory, "data", "keys");
+Directory.CreateDirectory(keysDir);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
+    .SetApplicationName("DocumentRagSystem");
 
 var app = builder.Build();
 
