@@ -490,11 +490,39 @@ public class SqliteDocumentRepository : IDocumentRepository
         var idList = articleIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
         if (idList.Count == 0) return Enumerable.Empty<Document>();
 
+        var searchIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in idList)
+        {
+            searchIds.Add(id);
+            var clean = id.Replace("-", "").Trim();
+            if (!string.IsNullOrWhiteSpace(clean))
+            {
+                searchIds.Add(clean);
+                if (clean.Length == 12)
+                {
+                    searchIds.Add($"{clean[..6]}-{clean.Substring(6, 4)}-{clean[10..]}");
+                }
+            }
+        }
+        var searchList = searchIds.ToList();
+
         await using var context = await _contextFactory.CreateDbContextAsync();
         var entities = await context.Documents
-            .Where(d => (d.ArticleId != null && idList.Contains(d.ArticleId)) ||
-                        (d.ProductCode != null && idList.Contains(d.ProductCode)))
+            .Where(d => (d.ArticleId != null && searchList.Contains(d.ArticleId)) ||
+                        (d.ProductCode != null && searchList.Contains(d.ProductCode)))
             .ToListAsync();
+
+        if (entities.Count < idList.Count)
+        {
+            // Defensive fallback: check if FileName contains any of the requested IDs
+            var allDocs = await context.Documents.ToListAsync();
+            var extraDocs = allDocs
+                .Where(d => !entities.Any(e => e.Id == d.Id) &&
+                            d.FileName != null &&
+                            searchList.Any(id => d.FileName.Contains(id, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            entities.AddRange(extraDocs);
+        }
 
         return entities.Select(ToModel).ToList();
     }

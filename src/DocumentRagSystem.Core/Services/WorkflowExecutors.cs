@@ -173,12 +173,20 @@ public class ComparisonWorkflowExecutor : IWorkflowExecutor
             ebmEval = _ebmParser.Compare(ebmProducts[0], ebmProducts[1]);
         }
 
+        if (initialSearchTask != null)
+        {
+            allChunks.AddRange(await initialSearchTask);
+        }
+
         if (entities.Count > 0)
         {
             var searchTasks = entities.Select(entity =>
             {
                 var attrs = governorResult.RequestedAttributes != null ? string.Join(" ", governorResult.RequestedAttributes) : "";
-                var query = $"{entity.Name} specifications {attrs}".Trim();
+                var clean = entity.Name.Replace("-", "").Trim();
+                var hyphenated = clean.Length == 12 ? $"{clean[..6]}-{clean.Substring(6, 4)}-{clean[10..]}" : "";
+                var hyphenPart = !string.IsNullOrWhiteSpace(hyphenated) ? $"{hyphenated} " : "";
+                var query = $"{entity.Name} {hyphenPart}specifications {attrs}".Trim();
                 return vectorStore.SearchAsync(query);
             }).ToList();
 
@@ -188,12 +196,9 @@ public class ComparisonWorkflowExecutor : IWorkflowExecutor
                 allChunks.AddRange(entityChunks);
             }
         }
-        else
+        else if (initialSearchTask == null)
         {
-            var fallbackChunks = initialSearchTask != null
-                ? await initialSearchTask
-                : await vectorStore.SearchAsync(question);
-            allChunks.AddRange(fallbackChunks);
+            allChunks.AddRange(await vectorStore.SearchAsync(question));
         }
 
         // Deduplicate chunks

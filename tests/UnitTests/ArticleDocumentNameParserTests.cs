@@ -50,6 +50,17 @@ public class ArticleDocumentNameParserTests
     }
 
     [Fact]
+    public void Parse_WhenDataSheetWithAlphanumericProductCode_ExtractsArticleIdAndDocumentId()
+    {
+        // Act - ebm 12-char product code K3G355PI9302 separated by underscore
+        var (articleId, documentId) = ArticleDocumentNameParser.Parse("Data_sheet_US_-_K3G355PI9302_KM260705_.pdf");
+
+        // Assert
+        Assert.Equal("K3G355PI9302", articleId);
+        Assert.Equal("KM260705_", documentId);
+    }
+
+    [Fact]
     public void Parse_WhenUnderscorePatternWithNumericCode_ExtractsArticleIdAndDocumentId()
     {
         // Act

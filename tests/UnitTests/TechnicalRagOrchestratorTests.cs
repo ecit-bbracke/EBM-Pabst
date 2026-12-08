@@ -365,6 +365,56 @@ public class TechnicalRagOrchestratorTests
     }
 
     [Fact]
+    public async Task TechnicalRagOrchestrator_whenQueryingUnhyphenatedCode_matchesHyphenatedDocumentTextChunks()
+    {
+        // GIVEN chunks where the document text contains the official hyphenated model name "K3G355-PI93-02",
+        // but the file is named with the unhyphenated code "Data_sheet_US_-_K3G355PI9302_KM260705_.pdf":
+        var chunksHyphenated = new List<DocumentChunk>
+        {
+            new("c_pi_0", "doc-pi", "EC centrifugal module - RadiPac K3G355-PI93-02 400 VAC 3~ 3230 W", 0,
+                FileName: "Data_sheet_US_-_K3G355PI9302_KM260705_.pdf", ArticleId: "K3G355PI9302")
+        };
+
+        var mockVector = new Mock<IVectorStore>();
+        mockVector.Setup(x => x.SearchAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(chunksHyphenated);
+
+        var mockRepo = new Mock<IDocumentRepository>();
+        mockRepo.Setup(x => x.GetDocumentsByArticleIdsAsync(It.IsAny<IEnumerable<string>>()))
+            .ReturnsAsync(new List<Document>
+            {
+                new("doc-pi", "Data_sheet_US_-_K3G355PI9302_KM260705_.pdf", "/uploads/test.pdf", DateTime.UtcNow, DocumentStatus.Processed, ArticleId: "K3G355PI9302", ProductCode: "K3G355PI9302")
+            });
+
+        var mockLlm = new Mock<ILlmService>();
+        mockLlm.Setup(x => x.GenerateCompletionAsync(It.Is<string>(s => s.Contains("Input Governor")), true))
+            .ReturnsAsync("""{"intent": "SPEC_LOOKUP", "confidence": 0.98, "entities": [{"type": "fan", "name": "K3G355PI9302"}], "requested_attributes": [], "constraints": [], "clarification_required": false, "clarification_reason": null}""");
+
+        mockLlm.Setup(x => x.GenerateCompletionAsync(It.Is<string>(s => s.Contains("Answer Composer")), false))
+            .ReturnsAsync("Specifikationer for K3G355-PI93-02");
+
+        mockLlm.Setup(x => x.GenerateCompletionAsync(It.Is<string>(s => s.Contains("Output Governor")), true))
+            .ReturnsAsync("""{"approved": true, "issues": [], "action": "APPROVE"}""");
+
+        var orchestrator = new TechnicalRagOrchestrator(
+            new InputGovernor(mockLlm.Object),
+            new WorkflowRouter(),
+            new EvidenceEvaluator(mockLlm.Object),
+            new AnswerComposer(mockLlm.Object),
+            new OutputGovernor(mockLlm.Object),
+            mockLlm.Object,
+            documentRepository: mockRepo.Object
+        );
+
+        // WHEN the user asks for K3G355PI9302 without hyphens:
+        var (_, citations, _) = await orchestrator.ProcessQueryAsync("Hvad er specifikationerne for K3G355PI9302?", mockVector.Object);
+
+        // THEN the hyphenated chunk must be matched and included in the citations:
+        Assert.NotEmpty(citations);
+        Assert.Contains(citations, c => c.FileName != null && c.FileName.Contains("K3G355PI9302"));
+    }
+
+    [Fact]
     public async Task TechnicalRagOrchestrator_WhenProcessingReplacementQuery_IncludesDirectDropInCandidateAndSourceModelInCitations()
     {
         // GIVEN a query asking for replacement of K3G280PR04I2 with multiple candidate chunks in vector store:

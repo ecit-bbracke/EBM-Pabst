@@ -165,7 +165,13 @@ public static class QueryEndpoints
                 var daFileName = danishDoc.FileName;
                 var daUrl = DocumentUrlResolver.ToDocumentUrl(danishDoc.FilePath, daFileName, servedUploadDirectories);
 
-                if (!citations.Any(c => string.Equals(c.filename, daFileName, StringComparison.OrdinalIgnoreCase)))
+                var existingCit = citations.FirstOrDefault(c => string.Equals(c.filename, daFileName, StringComparison.OrdinalIgnoreCase));
+                if (existingCit != null)
+                {
+                    citations.Remove(existingCit);
+                    citations.Add(existingCit with { language = "da", isCompanion = true });
+                }
+                else
                 {
                     citations.Add(new CitationDto(
                         ChunkId: $"{danishDoc.Id}_danish_companion",
@@ -454,7 +460,13 @@ public static class QueryEndpoints
                                 var daFileName = danishDoc.FileName;
                                 var daUrl = DocumentUrlResolver.ToDocumentUrl(danishDoc.FilePath, daFileName, servedUploadDirectories);
 
-                                if (!citations.Any(c => string.Equals(c.filename, daFileName, StringComparison.OrdinalIgnoreCase)))
+                                var existingCit = citations.FirstOrDefault(c => string.Equals(c.filename, daFileName, StringComparison.OrdinalIgnoreCase));
+                                if (existingCit != null)
+                                {
+                                    citations.Remove(existingCit);
+                                    citations.Add(existingCit with { language = "da", isCompanion = true });
+                                }
+                                else
                                 {
                                     citations.Add(new CitationDto(
                                         ChunkId: $"{danishDoc.Id}_danish_companion",

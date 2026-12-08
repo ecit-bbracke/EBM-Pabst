@@ -395,12 +395,29 @@ public class SqliteFtsStore : IFullTextSearchStore
         if (string.IsNullOrWhiteSpace(query)) return string.Empty;
         var tokens = query.Split(new[] { ' ', '\t', '\r', '\n', ',', ';', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
         var cleanTerms = new List<string>();
+        var seenTerms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddTerm(string val)
+        {
+            if (!string.IsNullOrWhiteSpace(val) && seenTerms.Add(val))
+            {
+                cleanTerms.Add($"\"{val.Replace("\"", "\"\"")}\"");
+            }
+        }
+
         foreach (var t in tokens)
         {
             var clean = Regex.Replace(t, @"[^\w\.\-\/]", "").Trim();
             if (clean.Length > 0 && !clean.Equals("AND", StringComparison.OrdinalIgnoreCase) && !clean.Equals("OR", StringComparison.OrdinalIgnoreCase) && !clean.Equals("NOT", StringComparison.OrdinalIgnoreCase))
             {
-                cleanTerms.Add($"\"{clean.Replace("\"", "\"\"")}\"");
+                AddTerm(clean);
+
+                var unhyphenated = clean.Replace("-", "");
+                if (unhyphenated.Length == 12 && DocumentRagSystem.Core.Services.EbmProductCodeParser.IsStandard12CharKey(unhyphenated))
+                {
+                    AddTerm(unhyphenated);
+                    AddTerm($"{unhyphenated[..6]}-{unhyphenated.Substring(6, 4)}-{unhyphenated[10..]}");
+                }
             }
         }
         return cleanTerms.Count > 0 ? string.Join(" OR ", cleanTerms) : string.Empty;

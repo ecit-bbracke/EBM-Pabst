@@ -195,11 +195,28 @@ public class InMemoryDocumentRepository : IDocumentRepository
     public Task<IEnumerable<Document>> GetDocumentsByArticleIdsAsync(IEnumerable<string> articleIds)
     {
         if (articleIds == null) return Task.FromResult<IEnumerable<Document>>(Array.Empty<Document>());
-        var idSet = new HashSet<string>(articleIds.Where(id => !string.IsNullOrWhiteSpace(id)), StringComparer.OrdinalIgnoreCase);
-        if (idSet.Count == 0) return Task.FromResult<IEnumerable<Document>>(Array.Empty<Document>());
+        var idList = articleIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+        if (idList.Count == 0) return Task.FromResult<IEnumerable<Document>>(Array.Empty<Document>());
+
+        var searchIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in idList)
+        {
+            searchIds.Add(id);
+            var clean = id.Replace("-", "").Trim();
+            if (!string.IsNullOrWhiteSpace(clean))
+            {
+                searchIds.Add(clean);
+                if (clean.Length == 12)
+                {
+                    searchIds.Add($"{clean[..6]}-{clean.Substring(6, 4)}-{clean[10..]}");
+                }
+            }
+        }
 
         var matches = _documents.Values
-            .Where(d => !string.IsNullOrWhiteSpace(d.ArticleId) && idSet.Contains(d.ArticleId))
+            .Where(d => (!string.IsNullOrWhiteSpace(d.ArticleId) && searchIds.Contains(d.ArticleId)) ||
+                        (!string.IsNullOrWhiteSpace(d.ProductCode) && searchIds.Contains(d.ProductCode)) ||
+                        (d.FileName != null && searchIds.Any(id => d.FileName.Contains(id, StringComparison.OrdinalIgnoreCase))))
             .ToList();
         return Task.FromResult<IEnumerable<Document>>(matches);
     }

@@ -1509,9 +1509,38 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         static bool ChunkMatchesCode(DocumentChunk chunk, string code)
         {
             if (string.IsNullOrWhiteSpace(code)) return false;
-            return (chunk.FileName != null && chunk.FileName.Contains(code, StringComparison.OrdinalIgnoreCase)) ||
-                   (chunk.ArticleId != null && chunk.ArticleId.Contains(code, StringComparison.OrdinalIgnoreCase)) ||
-                   (chunk.Text != null && chunk.Text.Contains(code, StringComparison.OrdinalIgnoreCase));
+
+            // Direct match
+            if ((chunk.FileName != null && chunk.FileName.Contains(code, StringComparison.OrdinalIgnoreCase)) ||
+                (chunk.ArticleId != null && chunk.ArticleId.Contains(code, StringComparison.OrdinalIgnoreCase)) ||
+                (chunk.Text != null && chunk.Text.Contains(code, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            // Normalized match without hyphens (e.g. K3G355PI9302 vs K3G355-PI93-02)
+            var cleanCode = code.Replace("-", "").Trim();
+            if (!string.IsNullOrWhiteSpace(cleanCode))
+            {
+                if (chunk.FileName != null && chunk.FileName.Replace("-", "").Contains(cleanCode, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (chunk.ArticleId != null && chunk.ArticleId.Replace("-", "").Contains(cleanCode, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (chunk.Text != null && chunk.Text.Replace("-", "").Contains(cleanCode, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                // Standard 12-char hyphenated format match
+                if (cleanCode.Length == 12)
+                {
+                    var hyphenated = $"{cleanCode[..6]}-{cleanCode.Substring(6, 4)}-{cleanCode[10..]}";
+                    if (chunk.FileName != null && chunk.FileName.Contains(hyphenated, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    if (chunk.Text != null && chunk.Text.Contains(hyphenated, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         // When multiple product codes are involved (e.g. comparison or replacement candidates),

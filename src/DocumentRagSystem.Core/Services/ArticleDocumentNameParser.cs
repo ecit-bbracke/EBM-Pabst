@@ -65,12 +65,12 @@ public static class ArticleDocumentNameParser
             }
         }
 
-        // 4. Direct split on '-' (fallback <articleid>-<documentid> pattern)
-        var dashIdx = rawName.IndexOf('-');
-        if (dashIdx > 0 && dashIdx < rawName.Length - 1)
+        // 4. Direct split on '-' or '_' (fallback <articleid>-<documentid> pattern)
+        var sepIdx = rawName.IndexOfAny(new[] { '-', '_' });
+        if (sepIdx > 0 && sepIdx < rawName.Length - 1)
         {
-            var articlePart = rawName.Substring(0, dashIdx).Trim();
-            var docPart = rawName.Substring(dashIdx + 1).Trim();
+            var articlePart = rawName.Substring(0, sepIdx).Trim();
+            var docPart = rawName.Substring(sepIdx + 1).Trim();
 
             if (!string.IsNullOrWhiteSpace(articlePart) && !string.IsNullOrWhiteSpace(docPart))
             {
