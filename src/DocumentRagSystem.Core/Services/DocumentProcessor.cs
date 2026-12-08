@@ -115,14 +115,18 @@ public class DocumentProcessor : IDocumentProcessor
                     existingDoc = await _documentRepository.GetDocumentByIdAsync(documentId);
                 }
 
-                if (existingDoc == null && !string.IsNullOrWhiteSpace(sourceDocId))
-                {
-                    existingDoc = await _documentRepository.GetDocumentBySourceDocIdAsync(sourceDocId);
-                }
-
                 if (existingDoc == null && !string.IsNullOrWhiteSpace(fileName))
                 {
                     existingDoc = await _documentRepository.GetDocumentByFileNameAsync(fileName);
+                }
+
+                if (existingDoc == null && !string.IsNullOrWhiteSpace(sourceDocId))
+                {
+                    var candidate = await _documentRepository.GetDocumentBySourceDocIdAsync(sourceDocId);
+                    if (candidate != null && (string.IsNullOrWhiteSpace(articleId) || string.IsNullOrWhiteSpace(candidate.ArticleId) || string.Equals(candidate.ArticleId, articleId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existingDoc = candidate;
+                    }
                 }
             }
             catch (Exception ex)
@@ -137,9 +141,10 @@ public class DocumentProcessor : IDocumentProcessor
                 var vectorDocs = await _vectorStore.GetDocumentsAsync(100);
                 existingDoc = vectorDocs?.FirstOrDefault(d =>
                     (!string.IsNullOrWhiteSpace(documentId) && string.Equals(d.Id, documentId, StringComparison.OrdinalIgnoreCase)) ||
-                    (!string.IsNullOrWhiteSpace(sourceDocId) && string.Equals(d.SourceDocumentId, sourceDocId, StringComparison.OrdinalIgnoreCase)) ||
-                    (!string.IsNullOrWhiteSpace(sourceDocId) && string.Equals(d.Id, sourceDocId, StringComparison.OrdinalIgnoreCase)) ||
-                    string.Equals(d.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(d.FileName, fileName, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(sourceDocId) &&
+                     (string.IsNullOrWhiteSpace(articleId) || string.IsNullOrWhiteSpace(d.ArticleId) || string.Equals(d.ArticleId, articleId, StringComparison.OrdinalIgnoreCase)) &&
+                     (string.Equals(d.SourceDocumentId, sourceDocId, StringComparison.OrdinalIgnoreCase) || string.Equals(d.Id, sourceDocId, StringComparison.OrdinalIgnoreCase))));
             }
             catch (Exception ex)
             {
@@ -149,7 +154,9 @@ public class DocumentProcessor : IDocumentProcessor
 
         var targetDocumentId = existingDoc?.Id
             ?? documentId
-            ?? (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString());
+            ?? (!string.IsNullOrWhiteSpace(articleId) && !string.IsNullOrWhiteSpace(sourceDocId)
+                ? $"{articleId}_{sourceDocId}"
+                : (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString()));
 
         bool isOverwritingCompletedDoc = existingDoc != null && (existingDoc.Status == DocumentStatus.Processed || existingDoc.Status == DocumentStatus.Skipped);
 

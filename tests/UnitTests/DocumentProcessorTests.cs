@@ -226,6 +226,69 @@ public class DocumentProcessorTests
     }
 
     [Fact]
+    public async Task processPdfAsync_whenTwoDifferentArticlesShareSameSourceDocId_assignsUniqueCompositeIdsAndDoesNotOverwrite()
+    {
+        // GIVEN an existing processed document for Model A (K3G355HA3401) with SourceDocumentId "KM260705_":
+        var existingDocA = new Document(
+            Id: "K3G355HA3401_KM260705_",
+            FileName: "Data_sheet_US_-_K3G355HA3401_KM260705_.pdf",
+            FilePath: "/uploads/docA.pdf",
+            UploadedAt: DateTime.UtcNow,
+            Status: DocumentStatus.Processed,
+            ArticleId: "K3G355HA3401",
+            SourceDocumentId: "KM260705_"
+        );
+
+        var mockTextExtractor = new Mock<ITextExtractor>();
+        mockTextExtractor.Setup(x => x.ExtractTextAsync(It.IsAny<Stream>()))
+            .ReturnsAsync("EC centrifugal module RadiPac K3G355-PI93-02 technical datasheet 400 VAC.");
+
+        var mockChunkingService = new Mock<IChunkingService>();
+        mockChunkingService.Setup(x => x.ChunkText(It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(new List<DocumentChunk>
+            {
+                new("chunk1", "K3G355PI9302_KM260705_", "K3G355-PI93-02 specs", 0)
+            });
+
+        var mockEmbeddingService = new Mock<IEmbeddingService>();
+        mockEmbeddingService.Setup(x => x.GenerateEmbeddingsAsync(It.IsAny<IList<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<float[]> { new float[] { 0.1f, 0.2f, 0.3f } });
+
+        var mockVectorStore = new Mock<IVectorStore>();
+        var mockRepo = new Mock<IDocumentRepository>();
+
+        // When queried by filename, Model B is not found:
+        mockRepo.Setup(x => x.GetDocumentByFileNameAsync("Data_sheet_US_-_K3G355PI9302_KM260705_.pdf"))
+            .ReturnsAsync((Document?)null);
+
+        // When queried by SourceDocId "KM260705_", it returns Model A (which has a DIFFERENT ArticleId):
+        mockRepo.Setup(x => x.GetDocumentBySourceDocIdAsync("KM260705_"))
+            .ReturnsAsync(existingDocA);
+
+        var processor = new DocumentProcessor(
+            mockTextExtractor.Object,
+            mockChunkingService.Object,
+            mockEmbeddingService.Object,
+            mockVectorStore.Object,
+            mockRepo.Object
+        );
+
+        // WHEN we process Model B (K3G355PI9302) which shares the same sourceDocId:
+        var result = await processor.ProcessPdfAsync(new MemoryStream(new byte[] { 1, 2, 3 }), "Data_sheet_US_-_K3G355PI9302_KM260705_.pdf");
+
+        // THEN it must NOT treat Model A as an existing replacement to be overwritten:
+        Assert.NotNull(result);
+        Assert.Equal("K3G355PI9302", result.ArticleId);
+        Assert.Equal("KM260705_", result.SourceDocumentId);
+        // AND it must be assigned a unique composite ID so it never collides with Model A:
+        Assert.Equal("K3G355PI9302_KM260705_", result.Id);
+        Assert.NotEqual(existingDocA.Id, result.Id);
+
+        // AND Model A's chunks must NEVER be deleted:
+        mockVectorStore.Verify(x => x.DeleteDocumentChunksAsync(existingDocA.Id, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task ProcessPdfAsync_WhenDocumentAlreadyExists_OverwritesOldFile_DeletesOldChunks_AndReusesDocumentId()
     {
         // Arrange

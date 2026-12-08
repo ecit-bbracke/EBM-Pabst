@@ -439,11 +439,17 @@ public static class DocumentEndpoints
                 var existingDoc = await repository.GetDocumentByFileNameAsync(file.FileName);
                 if (existingDoc == null && !string.IsNullOrWhiteSpace(sourceDocId))
                 {
-                    existingDoc = await repository.GetDocumentBySourceDocIdAsync(sourceDocId);
+                    var candidate = await repository.GetDocumentBySourceDocIdAsync(sourceDocId);
+                    if (candidate != null && (string.IsNullOrWhiteSpace(articleId) || string.IsNullOrWhiteSpace(candidate.ArticleId) || string.Equals(candidate.ArticleId, articleId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existingDoc = candidate;
+                    }
                 }
 
                 var documentId = existingDoc?.Id
-                    ?? (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString());
+                    ?? (!string.IsNullOrWhiteSpace(articleId) && !string.IsNullOrWhiteSpace(sourceDocId)
+                        ? $"{articleId}_{sourceDocId}"
+                        : (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString()));
 
                 bool isCompletedDoc = existingDoc != null &&
                     (existingDoc.Status == DocumentStatus.Processed || existingDoc.Status == DocumentStatus.Skipped);
@@ -523,10 +529,16 @@ public static class DocumentEndpoints
                 var existingDoc = await repository.GetDocumentByFileNameAsync(file.FileName);
                 if (existingDoc == null && !string.IsNullOrWhiteSpace(sourceDocId))
                 {
-                    existingDoc = await repository.GetDocumentBySourceDocIdAsync(sourceDocId);
+                    var candidate = await repository.GetDocumentBySourceDocIdAsync(sourceDocId);
+                    if (candidate != null && (string.IsNullOrWhiteSpace(articleId) || string.IsNullOrWhiteSpace(candidate.ArticleId) || string.Equals(candidate.ArticleId, articleId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existingDoc = candidate;
+                    }
                 }
                 var documentId = existingDoc?.Id
-                    ?? (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString());
+                    ?? (!string.IsNullOrWhiteSpace(articleId) && !string.IsNullOrWhiteSpace(sourceDocId)
+                        ? $"{articleId}_{sourceDocId}"
+                        : (!string.IsNullOrWhiteSpace(sourceDocId) ? sourceDocId : Guid.NewGuid().ToString()));
 
                 using var stream = file.OpenReadStream();
                 var document = await processor.ProcessPdfAsync(stream, file.FileName, documentId, cancellationToken: cancellationToken);

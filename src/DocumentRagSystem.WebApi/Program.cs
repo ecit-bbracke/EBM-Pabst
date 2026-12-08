@@ -1119,6 +1119,52 @@ app.Lifetime.ApplicationStarted.Register(() =>
                     app.Logger.LogWarning(ex, "Failed during startup check of previously skipped Danish documents.");
                 }
 
+                // Automatic startup sync of missing catalog documents from data/Generelt
+                try
+                {
+                    var servedUploads = GetServedUploadDirectories(uploadsDirectory);
+                    var dataGenereltDirs = servedUploads
+                        .Where(d => d.EndsWith("Generelt", StringComparison.OrdinalIgnoreCase) || d.Contains("Generelt"))
+                        .Where(Directory.Exists)
+                        .ToList();
+
+                    foreach (var gDir in dataGenereltDirs)
+                    {
+                        var pdfFiles = Directory.GetFiles(gDir, "*.pdf", SearchOption.AllDirectories);
+                        foreach (var pdfFile in pdfFiles)
+                        {
+                            var fn = Path.GetFileName(pdfFile);
+                            var isAlreadyProcessed = allDocs?.Any(d =>
+                                string.Equals(d.FileName, fn, StringComparison.OrdinalIgnoreCase) &&
+                                d.Status == DocumentStatus.Processed) ?? false;
+
+                            if (!isAlreadyProcessed)
+                            {
+                                app.Logger.LogInformation("Automatic startup indexing of catalog document: {FileName} from {Dir}", fn, gDir);
+                                var targetFile = pdfFile;
+                                await queue.QueueBackgroundWorkItemAsync(async token =>
+                                {
+                                    try
+                                    {
+                                        await using var stream = File.OpenRead(targetFile);
+                                        await processor.ProcessPdfAsync(stream, fn, cancellationToken: token);
+                                        Program.DirFileCache.Clear();
+                                        TechnicalRagOrchestrator.InvalidateQueryCache();
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        app.Logger.LogError(ex, "Failed to auto-index catalog document: {FileName}", fn);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogWarning(ex, "Failed during startup check of data/Generelt catalog documents.");
+                }
+
                 // Automatic startup backfill of missing electrical metadata for processed documents
                 try
                 {
