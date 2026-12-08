@@ -34,12 +34,13 @@ public class ContextExpander : IContextExpander
             result[c.Id] = c;
         }
 
-        // Group chunks by DocumentId
+        // Group chunks by DocumentId and expand neighbor chunks in parallel
         var byDoc = chunkList
             .Where(c => !string.IsNullOrWhiteSpace(c.DocumentId))
-            .GroupBy(c => c.DocumentId);
+            .GroupBy(c => c.DocumentId)
+            .ToList();
 
-        foreach (var docGroup in byDoc)
+        var expansionTasks = byDoc.Select(async docGroup =>
         {
             var docId = docGroup.Key;
             var existingIndices = docGroup.Select(c => c.Index).ToHashSet();
@@ -60,35 +61,39 @@ public class ContextExpander : IContextExpander
                 }
             }
 
-            if (neededIndices.Count > 0)
-            {
-                try
-                {
-                    var neighborChunks = await vectorStore.GetChunksByDocumentAndIndicesAsync(docId, neededIndices);
-                    if (neighborChunks != null)
-                    {
-                        int addedCount = 0;
-                        foreach (var nc in neighborChunks)
-                        {
-                            if (!result.ContainsKey(nc.Id))
-                            {
-                                result[nc.Id] = nc;
-                                addedCount++;
-                            }
-                        }
+            if (neededIndices.Count == 0)
+                return (docId, (IEnumerable<DocumentChunk>)Array.Empty<DocumentChunk>(), neededIndices);
 
-                        if (addedCount > 0)
-                        {
-                            _logger?.LogInformation(
-                                "[ContextExpander] Expanded {AddedCount} neighbor chunks for document {DocId} (Indices: {Indices}).",
-                                addedCount, docId, string.Join(", ", neededIndices));
-                        }
-                    }
-                }
-                catch (Exception ex)
+            try
+            {
+                var neighborChunks = await vectorStore.GetChunksByDocumentAndIndicesAsync(docId, neededIndices, cancellationToken);
+                return (docId, neighborChunks ?? Array.Empty<DocumentChunk>(), neededIndices);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "[ContextExpander] Failed to expand neighbor chunks for document {DocId}.", docId);
+                return (docId, (IEnumerable<DocumentChunk>)Array.Empty<DocumentChunk>(), neededIndices);
+            }
+        }).ToList();
+
+        var expandedResults = await Task.WhenAll(expansionTasks);
+        foreach (var (docId, neighbors, needed) in expandedResults)
+        {
+            int addedCount = 0;
+            foreach (var nc in neighbors)
+            {
+                if (!result.ContainsKey(nc.Id))
                 {
-                    _logger?.LogWarning(ex, "[ContextExpander] Failed to expand neighbor chunks for document {DocId}.", docId);
+                    result[nc.Id] = nc;
+                    addedCount++;
                 }
+            }
+
+            if (addedCount > 0)
+            {
+                _logger?.LogInformation(
+                    "[ContextExpander] Expanded {AddedCount} neighbor chunks for document {DocId} (Indices: {Indices}).",
+                    addedCount, docId, string.Join(", ", needed));
             }
         }
 

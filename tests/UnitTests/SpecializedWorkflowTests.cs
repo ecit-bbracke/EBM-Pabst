@@ -99,6 +99,52 @@ public class SpecializedWorkflowTests
     }
 
     [Fact]
+    public async Task comparisonWorkflow_whenIsStreamingTrue_shouldBypassIntermediateLlmAndReturnFastDraft()
+    {
+        // GIVEN a ComparisonWorkflowExecutor with a mocked ILlmService that should NEVER be called in streaming:
+        var mockLlm = new Mock<ILlmService>(MockBehavior.Strict);
+        var mockVectorStore = new Mock<IVectorStore>();
+        mockVectorStore.Setup(x => x.SearchAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new DocumentChunk("c1", "doc1", "Chunk text", 0) });
+
+        var executor = new ComparisonWorkflowExecutor(mockLlm.Object);
+        var governorResult = new InputGovernorResult(
+            Intent: "COMPARISON",
+            Confidence: 0.99,
+            Entities: new List<EntityInfo>
+            {
+                new("fan", "A6E450AP0201"),
+                new("fan", "A6E450AP0202")
+            },
+            RequestedAttributes: new List<string> { "airflow_direction" },
+            Constraints: new(),
+            ClarificationRequired: false,
+            ClarificationReason: null
+        );
+
+        // WHEN executed with isStreaming = true:
+        var (draftResponse, contextChunks, workflowData) = await executor.ExecuteAsync(
+            "Sammenlign A6E450AP0201 og A6E450AP0202",
+            governorResult,
+            mockVectorStore.Object,
+            isStreaming: true
+        );
+
+        // THEN it must return immediately with deterministic ebm domain evaluation and without calling the intermediate LLM:
+        Assert.NotNull(draftResponse);
+        Assert.Contains("Typenøgle-afkodning", draftResponse);
+        Assert.Contains("A6E450AP0201", draftResponse);
+        Assert.Contains("A6E450AP0202", draftResponse);
+
+        var compResult = workflowData as ComparisonResult;
+        Assert.NotNull(compResult);
+        Assert.NotNull(compResult.EbmEvaluation);
+
+        // Verify the intermediate LLM was NEVER called (saving 3-4 seconds of latency!):
+        mockLlm.Verify(x => x.GenerateCompletionAsync(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
     public async Task CompatibilityWorkflow_ShouldCheckSpecificDimensionsAndComputeOverallStatus()
     {
         // Arrange

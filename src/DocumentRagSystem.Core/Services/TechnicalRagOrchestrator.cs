@@ -845,7 +845,7 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         }
         else
         {
-            (draftResponse, contextChunks, workflowData) = await executor.ExecuteAsync(effectiveQuestion, govResult, vectorStore, initialSearchTask);
+            (draftResponse, contextChunks, workflowData) = await executor.ExecuteAsync(effectiveQuestion, govResult, vectorStore, initialSearchTask, isStreaming: true);
         }
 
         // Positional Expansion: Expand context with adjacent neighbor chunks

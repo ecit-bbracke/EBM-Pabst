@@ -116,7 +116,8 @@ public interface IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     );
 }
 
@@ -133,7 +134,8 @@ public class SimpleWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var chunks = (initialSearchTask != null ? await initialSearchTask : await vectorStore.SearchAsync(question)).ToList();
@@ -157,7 +159,8 @@ public class ComparisonWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var allChunks = new List<DocumentChunk>();
@@ -203,6 +206,31 @@ public class ComparisonWorkflowExecutor : IWorkflowExecutor
 
         // Deduplicate chunks
         allChunks = allChunks.GroupBy(c => c.Id).Select(g => g.First()).ToList();
+
+        if (isStreaming)
+        {
+            // Fast-path for streaming: bypass redundant intermediate JSON draft LLM roundtrip (saves 3-4 seconds!)
+            // AnswerComposer streams the final comprehensive answer directly using the retrieved chunks and ebm domain ground truth.
+            var compResult = new ComparisonResult(new Dictionary<string, EntityComparisonData>(), ebmEval);
+            var fastDraft = "";
+            if (ebmEval != null)
+            {
+                if (ebmEval.CriticalBlockers.Count > 0)
+                {
+                    fastDraft += "### ⚠️ Kritisk ebm-papst Typenøgle & Kompatibilitetsadvarsel\n\n";
+                    foreach (var blocker in ebmEval.CriticalBlockers)
+                    {
+                        fastDraft += $"- ❌ **{blocker}**\n";
+                    }
+                    fastDraft += "\n";
+                }
+
+                fastDraft += "### Typenøgle-afkodning\n";
+                fastDraft += $"* **{ebmEval.ProductA.RawCode}**: {ebmEval.ProductA.FanTypeDescription}, {ebmEval.ProductA.MotorDescription}, Ø{ebmEval.ProductA.ImpellerDiameterMm}mm, {ebmEval.ProductA.AirflowDescription}\n";
+                fastDraft += $"* **{ebmEval.ProductB.RawCode}**: {ebmEval.ProductB.FanTypeDescription}, {ebmEval.ProductB.MotorDescription}, Ø{ebmEval.ProductB.ImpellerDiameterMm}mm, {ebmEval.ProductB.AirflowDescription}\n\n";
+            }
+            return (fastDraft, allChunks, compResult);
+        }
 
         var ebmPromptContext = ebmEval != null
             ? $"\n\nDeterministic ebm-papst Domain Evaluation:\nSummary: {ebmEval.Summary}\nCritical Blockers:\n{string.Join("\n", ebmEval.CriticalBlockers.Select(b => $"- {b}"))}\nDifferences:\n{string.Join("\n", ebmEval.Differences.Select(d => $"- {d.Dimension}: {d.ValueA} vs {d.ValueB} (Critical: {d.IsCriticalIncompatibility}) - {d.Explanation}"))}"
@@ -324,7 +352,8 @@ public class CompatibilityWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var allChunks = new List<DocumentChunk>();
@@ -858,7 +887,8 @@ public class DiagnosticWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var allChunks = new List<DocumentChunk>();
@@ -975,7 +1005,8 @@ public class CalculationWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         // For calculations, search for formulas and parameters
@@ -1017,7 +1048,8 @@ public class DesignWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var chunks = (initialSearchTask != null ? await initialSearchTask : await vectorStore.SearchAsync(question)).ToList();
@@ -1039,7 +1071,8 @@ public class ClarificationWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var prompt = $"The user asked: '{question}'. This is incomplete or unclear. Clarification reason: '{governorResult.ClarificationReason}'. Please ask the user to clarify or provide the missing details. CRITICAL LANGUAGE REQUIREMENT: You MUST formulate your response in the EXACT same language as the user's question (or in Danish if the language cannot be detected).";
@@ -1068,7 +1101,8 @@ public class OverviewWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var (allDocsDict, _) = await CatalogCacheHelper.GetCatalogDocumentsAndProductsAsync(vectorStore, _documentRepository, _ebmParser);
@@ -1568,7 +1602,8 @@ public class GreetingWorkflowExecutor : IWorkflowExecutor
         string question,
         InputGovernorResult governorResult,
         IVectorStore vectorStore,
-        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null
+        Task<IEnumerable<DocumentChunk>>? initialSearchTask = null,
+        bool isStreaming = false
     )
     {
         var q = question.Trim().ToLowerInvariant();

@@ -531,6 +531,24 @@ public static class QueryEndpoints
                     catch { }
                 }
             }
+            catch (Exception ex)
+            {
+                requestStopwatch.Stop();
+                logger.LogError(ex, "HTTP POST /api/query/stream failed during stream execution: {Message}", ex.Message);
+
+                if (chunkIndex == 0 && !httpContext.RequestAborted.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var errorMsg = $"*Der opstod en fejl under behandling af forespørgslen ({ex.Message}). Prøv venligst igen.*";
+                        var payload = JsonSerializer.Serialize(new { text = errorMsg }, Program.JsonCamelCase);
+                        await httpContext.Response.WriteAsync($"event: chunk\ndata: {payload}\n\n", CancellationToken.None);
+                        await httpContext.Response.WriteAsync($"event: done\ndata: {JsonSerializer.Serialize(new { conversationId = targetConversationId })}\n\n", CancellationToken.None);
+                        await httpContext.Response.Body.FlushAsync(CancellationToken.None);
+                    }
+                    catch { }
+                }
+            }
 
             return Results.Empty;
         })
