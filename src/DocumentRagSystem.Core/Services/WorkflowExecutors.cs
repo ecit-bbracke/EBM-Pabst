@@ -1012,6 +1012,12 @@ public class CalculationWorkflowExecutor : IWorkflowExecutor
         // For calculations, search for formulas and parameters
         var chunks = (initialSearchTask != null ? await initialSearchTask : await vectorStore.SearchAsync(question)).ToList();
 
+        if (isStreaming)
+        {
+            // Fast-path: AnswerComposer streams the calculation directly with step-by-step formulas and domain rules
+            return (string.Empty, chunks, null);
+        }
+
         var prompt = $$"""
             You are the Calculation RAG workflow executor.
             Your job is to identify the parameters and formulas required from technical documents, and perform the calculation.

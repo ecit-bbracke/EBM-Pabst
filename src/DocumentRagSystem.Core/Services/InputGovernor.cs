@@ -294,6 +294,27 @@ Output JSON:
             }
         }
 
+        // 0b. Calculation & Energy Savings intent (when user explicitly asks to calculate savings, payback, ROI, or formulas)
+        if (IsCalculationQuery(text))
+        {
+            var entities = extractedProducts.Select(p => new EntityInfo(
+                p.FanFamily == FanFamilyType.Axial ? "axial_fan" : (p.FanFamily == FanFamilyType.Centrifugal ? "centrifugal_fan" : "fan"),
+                p.RawCode
+            )).ToList();
+
+            result = new InputGovernorResult(
+                Intent: "CALCULATION",
+                Confidence: 1.0,
+                Entities: entities,
+                RequestedAttributes: new List<string> { "power", "energy_saving", "payback" },
+                Constraints: new List<string>(),
+                ClarificationRequired: false,
+                ClarificationReason: null,
+                ParsedEbmProducts: extractedProducts
+            );
+            return true;
+        }
+
         // 1. Overview intent (asking for available ventilators/fans/catalog/inventory or bare parameter search)
         if (extractedProducts.Count == 0 && (conversationContext == null || conversationContext.ActiveEntities == null || conversationContext.ActiveEntities.Count == 0))
         {
@@ -481,8 +502,28 @@ Output JSON:
         return false;
     }
 
+    private static bool IsCalculationQuery(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var lower = text.ToLowerInvariant();
+        return lower.Contains("beregn") ||
+               lower.Contains("kalkuler") ||
+               lower.Contains("calculate") ||
+               lower.Contains("calculation") ||
+               lower.Contains("energibesparelse") ||
+               lower.Contains("energisparing") ||
+               lower.Contains("energy saving") ||
+               lower.Contains("tilbagebetaling") ||
+               lower.Contains("tilbakebetaling") ||
+               lower.Contains("payback") ||
+               lower.Contains("roi") ||
+               lower.Contains("tco") ||
+               (lower.Contains("kwh") && (lower.Contains("kr") || lower.Contains("pris") || lower.Contains("år") || lower.Contains("aarlig") || lower.Contains("årlig")));
+    }
+
     private static bool IsOverviewQuery(string text)
     {
+        if (IsCalculationQuery(text)) return false;
         var lower = text.ToLowerInvariant();
         return lower.Contains("what ventilator") ||
                lower.Contains("what fan") ||

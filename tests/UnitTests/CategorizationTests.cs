@@ -18,6 +18,7 @@ public class CategorizationTests
     [InlineData("Can the ABC-500 controller be wired directly to the XYZ-20 sensor?", "COMPATIBILITY")]
     [InlineData("Why does the device show a blinking red light and error code 4?", "TROUBLESHOOTING")]
     [InlineData("Calculate the total electrical load for three fans at 230V and 1.5A.", "CALCULATION")]
+    [InlineData("Beregn årlig energibesparelse og tilbagebetalingstid hvis vi udskifter 5 stk gamle AC blæsere med 250W forbrug med nye ebm-papst EC modeller (150W). Investeringen er 2.500 kr pr. ventilator, drifttiden er 8000 timer årligt og elprisen er 2 kr/kWh.", "CALCULATION")]
     [InlineData("Design a multi-fan ventilation system for a 100sqm room.", "DESIGN")]
     [InlineData("What ventilators are there?", "OVERVIEW")]
     [InlineData("Hvilke ventilatorer findes der?", "OVERVIEW")]
@@ -245,6 +246,7 @@ public class CategorizationTests
     [InlineData("4420", "SPEC_LOOKUP", "4420")]
     [InlineData("Hvorfor viser 6314H en fejl?", "TROUBLESHOOTING", "6314H")]
     [InlineData("Hvordan tilslutter jeg K3G560PC0401?", "PROCEDURE", "K3G560PC0401")]
+    [InlineData("Beregn årlig energibesparelse og tilbagebetalingstid hvis vi udskifter 5 stk gamle AC blæsere med 250W forbrug med nye ebm-papst EC modeller (150W). Investeringen er 2.500 kr pr. ventilator, drifttiden er 8000 timer årligt og elprisen er 2 kr/kWh.", "CALCULATION", null)]
     public async Task InputGovernor_ShouldShortCircuitDeterministicQueries_WithoutLlmCalls(
         string question, string expectedIntent, string? expectedProductCode)
     {

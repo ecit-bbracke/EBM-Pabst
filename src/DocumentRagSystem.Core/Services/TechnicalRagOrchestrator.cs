@@ -536,7 +536,7 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         OutputGovernorResult? govOutputResult = null;
         string finalAnswer = composedAnswer;
 
-        if (workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Overview || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison)
+        if (workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Overview || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison || workflowType == WorkflowType.Calculation)
         {
             govOutputResult = new OutputGovernorResult(Approved: true, Issues: new List<OutputGovernorIssue>(), Action: "APPROVE");
         }
@@ -982,7 +982,7 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         // 8. Output Governor Validation
         stageStopwatch.Restart();
         OutputGovernorResult govOutputResult;
-        if (workflowType == WorkflowType.Overview || workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison || string.IsNullOrWhiteSpace(finalAnswer))
+        if (workflowType == WorkflowType.Overview || workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison || workflowType == WorkflowType.Calculation || string.IsNullOrWhiteSpace(finalAnswer))
         {
             govOutputResult = new OutputGovernorResult(Approved: true, Issues: new List<OutputGovernorIssue>(), Action: "APPROVE");
         }
