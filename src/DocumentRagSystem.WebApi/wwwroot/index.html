@@ -1268,12 +1268,13 @@
                     buffer = lines.pop(); // Keep incomplete chunk in buffer
 
                     for (const block of lines) {
-                        if (!block.trim()) continue;
+                        const trimmedBlock = block.trim();
+                        if (!trimmedBlock || trimmedBlock.startsWith(':')) continue;
 
                         let eventType = 'message';
                         let dataStr = '';
 
-                        const blockLines = block.split('\n');
+                        const blockLines = trimmedBlock.split('\n');
                         for (const line of blockLines) {
                             if (line.startsWith('event: ')) {
                                 eventType = line.substring(7).trim();

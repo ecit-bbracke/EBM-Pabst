@@ -112,7 +112,8 @@ public record QueryRefinementResult(
     [property: JsonPropertyName("context_used")] List<int>? ContextUsed = null,
     [property: JsonPropertyName("clarification_required")] bool ClarificationRequired = false,
     [property: JsonPropertyName("clarification_reason")] string? ClarificationReason = null,
-    [property: JsonPropertyName("new_topic")] bool NewTopic = false
+    [property: JsonPropertyName("new_topic")] bool NewTopic = false,
+    [property: JsonPropertyName("inferred_intent")] string? InferredIntent = null
 );
 
 public record ConversationContext(

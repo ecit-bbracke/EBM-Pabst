@@ -187,4 +187,44 @@ public class SqliteFtsStoreAndRrfTests
             }
         }
     }
+
+    [Fact]
+    public async Task sqliteFtsStore_whenQueryContainsStopWordsAndModelCode_filtersStopWordsToAccelerateSearch()
+    {
+        // GIVEN an FTS store with indexed chunks for K3G355HA3401:
+        var dbPath = Path.Combine(Path.GetTempPath(), $"fts_stopwords_test_{Guid.NewGuid():N}.db");
+        var connStr = $"Data Source={dbPath}";
+        var factory = new TestDbContextFactory(connStr);
+
+        try
+        {
+            var ftsStore = new SqliteFtsStore(factory);
+
+            var chunkModel = new DocumentChunk(
+                Id: "cModel",
+                DocumentId: "doc1",
+                Text: "Tekniske data og specifikationer for K3G355-HA34-01 400 VAC.",
+                Index: 0,
+                FileName: "Data_sheet_US_-_K3G355HA3401_KM260705_.pdf",
+                ArticleId: "K3G355HA3401"
+            );
+
+            await ftsStore.AddChunksAsync(new[] { chunkModel });
+
+            // WHEN a query contaminated with generic stop words ("hvad", "er", "for", "og") and unhyphenated code is executed:
+            var results = (await ftsStore.SearchAsync("Hvad er specifikationerne for K3G355HA3401 og 400 VAC?")).ToList();
+
+            // THEN the chunk must be found accurately through the sanitized technical terms:
+            Assert.NotEmpty(results);
+            Assert.Equal("cModel", results[0].Id);
+            Assert.Equal("K3G355HA3401", results[0].ArticleId);
+        }
+        finally
+        {
+            if (File.Exists(dbPath))
+            {
+                try { File.Delete(dbPath); } catch { }
+            }
+        }
+    }
 }

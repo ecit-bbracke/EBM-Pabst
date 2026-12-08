@@ -357,7 +357,9 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         var productCodes = immediateProducts.Select(p => p.CleanCode).Distinct().ToList();
 
         Task<IEnumerable<DocumentChunk>> initialSearchTask;
-        if (string.Equals(effectiveQuestion.Trim(), question.Trim(), StringComparison.OrdinalIgnoreCase) && speculativeSearchTask != null)
+        if (speculativeSearchTask != null &&
+            (string.Equals(effectiveQuestion.Trim(), question.Trim(), StringComparison.OrdinalIgnoreCase) ||
+             (rawProductCodes.Count > 0 && rawProductCodes.SequenceEqual(productCodes))))
         {
             initialSearchTask = speculativeSearchTask;
         }
@@ -370,7 +372,38 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
             initialSearchTask = vectorStore.SearchAsync(effectiveQuestion);
         }
 
-        var govResultTask = _inputGovernor.GovernInputAsync(effectiveQuestion, question, conversationContext);
+        Task<InputGovernorResult> govResultTask;
+        if (!string.IsNullOrWhiteSpace(refinement.InferredIntent))
+        {
+            var immediateEntities = immediateProducts.Select(p => new EntityInfo(
+                p.FanFamily == FanFamilyType.Axial ? "axial_fan" : (p.FanFamily == FanFamilyType.Centrifugal ? "centrifugal_fan" : "fan"),
+                p.RawCode)).ToList();
+
+            var refinedEntities = refinement.ActiveEntities?.Select(e => new EntityInfo(e.Type, e.Name)).ToList() ?? new List<EntityInfo>();
+            foreach (var ent in immediateEntities)
+            {
+                if (!refinedEntities.Any(e => string.Equals(e.Name, ent.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    refinedEntities.Add(ent);
+                }
+            }
+
+            govResultTask = Task.FromResult(new InputGovernorResult(
+                Intent: refinement.InferredIntent.Trim().ToUpperInvariant(),
+                Confidence: 0.95,
+                Entities: refinedEntities,
+                RequestedAttributes: new List<string>(),
+                Constraints: refinement.ActiveConstraints?.Select(c => $"{c.Attribute} {c.Operator} {c.Value} {c.Unit}".Trim()).ToList() ?? new List<string>(),
+                ClarificationRequired: refinement.ClarificationRequired,
+                ClarificationReason: refinement.ClarificationReason,
+                ParsedEbmProducts: immediateProducts
+            ));
+        }
+        else
+        {
+            govResultTask = _inputGovernor.GovernInputAsync(effectiveQuestion, question, conversationContext);
+        }
+
         var govResult = await govResultTask;
         timings["InputGovernor"] = stageStopwatch.ElapsedMilliseconds;
         _logger?.LogInformation("[Orchestrator] Input governor completed in {DurationMs}ms (Intent: {Intent}, Confidence: {Confidence}).", timings["InputGovernor"], govResult.Intent, govResult.Confidence);
@@ -503,7 +536,7 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         OutputGovernorResult? govOutputResult = null;
         string finalAnswer = composedAnswer;
 
-        if (workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Overview || workflowType == WorkflowType.Compatibility)
+        if (workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Overview || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison)
         {
             govOutputResult = new OutputGovernorResult(Approved: true, Issues: new List<OutputGovernorIssue>(), Action: "APPROVE");
         }
@@ -812,7 +845,9 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         var productCodes = immediateProducts.Select(p => p.CleanCode).Distinct().ToList();
 
         Task<IEnumerable<DocumentChunk>> initialSearchTask;
-        if (string.Equals(effectiveQuestion.Trim(), question.Trim(), StringComparison.OrdinalIgnoreCase) && speculativeSearchTask != null)
+        if (speculativeSearchTask != null &&
+            (string.Equals(effectiveQuestion.Trim(), question.Trim(), StringComparison.OrdinalIgnoreCase) ||
+             (rawProductCodes.Count > 0 && rawProductCodes.SequenceEqual(productCodes))))
         {
             initialSearchTask = speculativeSearchTask;
         }
@@ -825,7 +860,38 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
             initialSearchTask = vectorStore.SearchAsync(effectiveQuestion);
         }
 
-        var govResultTask = _inputGovernor.GovernInputAsync(effectiveQuestion, question, conversationContext);
+        Task<InputGovernorResult> govResultTask;
+        if (!string.IsNullOrWhiteSpace(refinement.InferredIntent))
+        {
+            var immediateEntities = immediateProducts.Select(p => new EntityInfo(
+                p.FanFamily == FanFamilyType.Axial ? "axial_fan" : (p.FanFamily == FanFamilyType.Centrifugal ? "centrifugal_fan" : "fan"),
+                p.RawCode)).ToList();
+
+            var refinedEntities = refinement.ActiveEntities?.Select(e => new EntityInfo(e.Type, e.Name)).ToList() ?? new List<EntityInfo>();
+            foreach (var ent in immediateEntities)
+            {
+                if (!refinedEntities.Any(e => string.Equals(e.Name, ent.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    refinedEntities.Add(ent);
+                }
+            }
+
+            govResultTask = Task.FromResult(new InputGovernorResult(
+                Intent: refinement.InferredIntent.Trim().ToUpperInvariant(),
+                Confidence: 0.95,
+                Entities: refinedEntities,
+                RequestedAttributes: new List<string>(),
+                Constraints: refinement.ActiveConstraints?.Select(c => $"{c.Attribute} {c.Operator} {c.Value} {c.Unit}".Trim()).ToList() ?? new List<string>(),
+                ClarificationRequired: refinement.ClarificationRequired,
+                ClarificationReason: refinement.ClarificationReason,
+                ParsedEbmProducts: immediateProducts
+            ));
+        }
+        else
+        {
+            govResultTask = _inputGovernor.GovernInputAsync(effectiveQuestion, question, conversationContext);
+        }
+
         var govResult = await govResultTask;
         timings["InputGovernor"] = stageStopwatch.ElapsedMilliseconds;
 
@@ -916,7 +982,7 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         // 8. Output Governor Validation
         stageStopwatch.Restart();
         OutputGovernorResult govOutputResult;
-        if (workflowType == WorkflowType.Overview || workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Compatibility || string.IsNullOrWhiteSpace(finalAnswer))
+        if (workflowType == WorkflowType.Overview || workflowType == WorkflowType.Greeting || workflowType == WorkflowType.Compatibility || workflowType == WorkflowType.Comparison || string.IsNullOrWhiteSpace(finalAnswer))
         {
             govOutputResult = new OutputGovernorResult(Approved: true, Issues: new List<OutputGovernorIssue>(), Action: "APPROVE");
         }

@@ -390,6 +390,10 @@ public static class QueryEndpoints
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, httpContext.RequestAborted);
             var streamToken = linkedCts.Token;
 
+            // Send initial keep-alive comment immediately to establish connection without proxy/client buffering delays
+            await httpContext.Response.WriteAsync(": keep-alive\n\n", streamToken);
+            await httpContext.Response.Body.FlushAsync(streamToken);
+
             var stream = orchestrator.ProcessQueryStreamAsync(
                 request.Question,
                 vectorStore,

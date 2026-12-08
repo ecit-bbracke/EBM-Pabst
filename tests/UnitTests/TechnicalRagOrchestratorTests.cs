@@ -415,6 +415,58 @@ public class TechnicalRagOrchestratorTests
     }
 
     [Fact]
+    public async Task technicalRagOrchestrator_whenRefinementProvidesInferredIntent_skipsInputGovernorLlmCall()
+    {
+        // GIVEN a mocked QueryRefiner that returns InferredIntent = "SPEC_LOOKUP":
+        var mockRefiner = new Mock<IConversationalQueryRefiner>();
+        mockRefiner
+            .Setup(r => r.RefineQueryAsync(It.IsAny<string>(), It.IsAny<ConversationState>()))
+            .ReturnsAsync(new QueryRefinementResult(
+                OriginalQuestion: "Hvad med støjen?",
+                RelationshipToPreviousTurn: "CONTINUES",
+                ResolvedQuestion: "Hvad er lydniveauet for K3G560PC0401?",
+                EffectiveQuestion: "Hvad er lydniveauet for K3G560PC0401?",
+                ActiveEntities: new List<ConversationEntity> { new("fan", "K3G560PC0401") },
+                ActiveConstraints: new List<ConversationConstraint>(),
+                InferredIntent: "SPEC_LOOKUP"
+            ));
+
+        // AND an InputGovernor whose LLM should NEVER be called because of the fast-path:
+        var mockGovLlm = new Mock<ILlmService>(MockBehavior.Strict);
+        var inputGov = new InputGovernor(mockGovLlm.Object);
+
+        var mockVector = new Mock<IVectorStore>();
+        mockVector.Setup(x => x.SearchAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new DocumentChunk("c1", "doc1", "Lydniveau 75 dB", 0, FileName: "doc1.pdf", ArticleId: "K3G560PC0401") });
+
+        var mockLlm = new Mock<ILlmService>();
+        mockLlm.Setup(x => x.GenerateResponseAsync(It.IsAny<string>(), It.IsAny<IEnumerable<DocumentChunk>>()))
+            .ReturnsAsync("Lydniveauet er 75 dB");
+        mockLlm.Setup(x => x.GenerateCompletionAsync(It.Is<string>(s => s.Contains("Answer Composer")), false))
+            .ReturnsAsync("Lydniveauet er 75 dB");
+        mockLlm.Setup(x => x.GenerateCompletionAsync(It.Is<string>(s => s.Contains("Output Governor")), true))
+            .ReturnsAsync("""{"approved": true, "issues": [], "action": "APPROVE"}""");
+
+        var orchestrator = new TechnicalRagOrchestrator(
+            inputGov,
+            new WorkflowRouter(),
+            new EvidenceEvaluator(mockLlm.Object),
+            new AnswerComposer(mockLlm.Object),
+            new OutputGovernor(mockLlm.Object),
+            mockLlm.Object,
+            queryRefiner: mockRefiner.Object
+        );
+
+        // WHEN the query is processed:
+        var (answer, _, trace) = await orchestrator.ProcessQueryAsync("Hvad med støjen?", mockVector.Object, "conv-turn2");
+
+        // THEN the inferred intent is adopted directly without calling InputGovernor's LLM:
+        Assert.NotNull(trace);
+        Assert.Equal("SPEC_LOOKUP", trace.InputGovernor?.Intent);
+        mockGovLlm.Verify(x => x.GenerateCompletionAsync(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
     public async Task TechnicalRagOrchestrator_WhenProcessingReplacementQuery_IncludesDirectDropInCandidateAndSourceModelInCitations()
     {
         // GIVEN a query asking for replacement of K3G280PR04I2 with multiple candidate chunks in vector store:

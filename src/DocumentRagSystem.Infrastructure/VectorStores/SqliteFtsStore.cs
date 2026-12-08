@@ -390,18 +390,37 @@ public class SqliteFtsStore : IFullTextSearchStore
         return set;
     }
 
+    private static readonly HashSet<string> FtsStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Danish common stop words
+        "er", "for", "og", "i", "paa", "på", "at", "en", "et", "af", "med", "til", "om", "fra", "som", "der",
+        "hvad", "hvilken", "hvilke", "kan", "vil", "skal", "den", "det", "de", "ikke", "men", "eller",
+        // English common stop words
+        "the", "is", "are", "was", "were", "in", "on", "at", "to", "for", "of", "and", "or", "a", "an",
+        "what", "which", "how", "with", "by", "from", "it", "this", "that"
+    };
+
     private static string SanitizeFtsQuery(string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return string.Empty;
         var tokens = query.Split(new[] { ' ', '\t', '\r', '\n', ',', ';', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
-        var cleanTerms = new List<string>();
+        var meaningfulTerms = new List<string>();
+        var stopWordTerms = new List<string>();
         var seenTerms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void AddTerm(string val)
         {
             if (!string.IsNullOrWhiteSpace(val) && seenTerms.Add(val))
             {
-                cleanTerms.Add($"\"{val.Replace("\"", "\"\"")}\"");
+                var quoted = $"\"{val.Replace("\"", "\"\"")}\"";
+                if (FtsStopWords.Contains(val))
+                {
+                    stopWordTerms.Add(quoted);
+                }
+                else
+                {
+                    meaningfulTerms.Add(quoted);
+                }
             }
         }
 
@@ -420,6 +439,9 @@ public class SqliteFtsStore : IFullTextSearchStore
                 }
             }
         }
-        return cleanTerms.Count > 0 ? string.Join(" OR ", cleanTerms) : string.Empty;
+
+        // If meaningful domain or technical terms are present, filter out generic stop words to maximize BM25 search speed & ranking precision
+        var finalTerms = meaningfulTerms.Count > 0 ? meaningfulTerms : stopWordTerms;
+        return finalTerms.Count > 0 ? string.Join(" OR ", finalTerms) : string.Empty;
     }
 }
