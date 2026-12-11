@@ -53,6 +53,58 @@ public static class DimensionalQueryExpander
         RegexOptions.Compiled | RegexOptions.IgnoreCase
     );
 
+    private static readonly Regex ExplicitDiameterRegex = new(
+        @"(?:Ø\s*|\bdiameter\s*[:=\s]?\s*|\bstørrelse\s*[:=\s]?\s*|\bsize\s*[:=\s]?\s*)([1-9][0-9]{1,3})\s*(?:mm\b)?|\b([1-9][0-9]{1,3})\s*mm\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    private static readonly Regex MinWattsRegex = new(
+        @"(?:minimum|min\.?|mindst|over|>=?)\s*(\d{2,5})\s*(?:w|watt)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    /// <summary>
+    /// Extracts any explicitly requested impeller diameter in mm from the user query (e.g. Ø400, 400mm, diameter: 355).
+    /// </summary>
+    public static int? ExtractRequestedDiameter(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return null;
+
+        var matches = ExplicitDiameterRegex.Matches(query);
+        foreach (Match match in matches)
+        {
+            var valStr = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+            if (int.TryParse(valStr, out var d))
+            {
+                var resolved = ResolveNearestStandardSize(d, maxToleranceMm: 5);
+                if (resolved != null)
+                {
+                    return resolved.Value.StandardSize;
+                }
+                if (KnownEbmDimensionSet.Contains(d))
+                {
+                    return d;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Extracts any explicitly requested minimum power consumption in Watts from the user query (e.g. minimum 450W, min. 500W).
+    /// </summary>
+    public static int? ExtractRequestedMinWatts(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return null;
+        var match = MinWattsRegex.Match(query);
+        if (match.Success && int.TryParse(match.Groups[1].Value, out var w))
+        {
+            return w;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Resolves a requested dimension to the nearest official ebm-papst standard dimension within tolerance.
     /// E.g. 120 or 121 mm -> 119 mm (standard 119x119 mm compact fan format).

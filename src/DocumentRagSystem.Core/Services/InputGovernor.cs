@@ -315,6 +315,32 @@ Output JSON:
             return true;
         }
 
+        // 0c. Parameter-based fan search intent (e.g. "jeg skal bruge en EC ventilator i Ø400...")
+        if (extractedProducts.Count == 0 && IsParameterFanSearchQuery(text))
+        {
+            var constraints = new List<string>();
+            var voltageFilter = ElectricalQueryExpander.ExtractVoltageFilter(text);
+            if (voltageFilter != null) constraints.Add($"voltage: {voltageFilter.RawMatch}");
+
+            var reqDiameter = DimensionalQueryExpander.ExtractRequestedDiameter(text);
+            if (reqDiameter.HasValue) constraints.Add($"diameter: Ø{reqDiameter.Value}mm");
+
+            var reqWatts = DimensionalQueryExpander.ExtractRequestedMinWatts(text);
+            if (reqWatts.HasValue) constraints.Add($"power: min {reqWatts.Value}W");
+
+            result = new InputGovernorResult(
+                Intent: "SPEC_LOOKUP",
+                Confidence: 1.0,
+                Entities: new List<EntityInfo>(),
+                RequestedAttributes: new List<string> { "model", "airflow_direction", "voltage", "power" },
+                Constraints: constraints,
+                ClarificationRequired: false,
+                ClarificationReason: null,
+                ParsedEbmProducts: new List<EbmProductInfo>()
+            );
+            return true;
+        }
+
         // 1. Overview intent (asking for available ventilators/fans/catalog/inventory or bare parameter search)
         if (extractedProducts.Count == 0 && (conversationContext == null || conversationContext.ActiveEntities == null || conversationContext.ActiveEntities.Count == 0))
         {
@@ -521,9 +547,29 @@ Output JSON:
                (lower.Contains("kwh") && (lower.Contains("kr") || lower.Contains("pris") || lower.Contains("år") || lower.Contains("aarlig") || lower.Contains("årlig")));
     }
 
+    private static bool IsParameterFanSearchQuery(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var lower = text.ToLowerInvariant();
+        bool hasSearchVerb = lower.StartsWith("jeg skal bruge") ||
+                             lower.StartsWith("jeg leder efter") ||
+                             lower.StartsWith("find en ") ||
+                             lower.StartsWith("find et ") ||
+                             lower.StartsWith("find ") ||
+                             lower.StartsWith("anbefal ") ||
+                             lower.StartsWith("i need a ") ||
+                             lower.StartsWith("looking for ") ||
+                             lower.Contains("skal bruge en ") ||
+                             lower.Contains("leder efter en ");
+
+        bool hasFanWord = lower.Contains("ventilator") || lower.Contains("blæser") || lower.Contains("fan") || lower.Contains("lüfter");
+        return hasSearchVerb && hasFanWord;
+    }
+
     private static bool IsOverviewQuery(string text)
     {
         if (IsCalculationQuery(text)) return false;
+        if (IsParameterFanSearchQuery(text)) return false;
         var lower = text.ToLowerInvariant();
         return lower.Contains("what ventilator") ||
                lower.Contains("what fan") ||

@@ -776,8 +776,9 @@
                             ? `<span class="text-[10px] text-slate-400 font-medium">Genereret på ${escapeHtml(msg.duration)} sekunder</span>`
                             : '';
 
-                        const hasEcReplacement = (msg.text && (msg.text.includes('Moderne EC-erstatning') || msg.text.includes('GreenTech EC'))) ||
-                                                 (msg.html && (msg.html.includes('Moderne EC-erstatning') || msg.html.includes('GreenTech EC')));
+                        const hasEcReplacement = (msg.text && msg.text.includes('Moderne EC-erstatning')) ||
+                                                 (msg.html && msg.html.includes('Moderne EC-erstatning')) ||
+                                                 (msg.trace && msg.trace.workflow === 'Compatibility' && msg.text && msg.text.includes('GreenTech EC'));
 
                         const ecBadgeHtml = hasEcReplacement ? `
                             <div class="mb-3.5 p-3.5 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/90 rounded-xl flex items-center justify-between text-xs text-emerald-900 shadow-xs">

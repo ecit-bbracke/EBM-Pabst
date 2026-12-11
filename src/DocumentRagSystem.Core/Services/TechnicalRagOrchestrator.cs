@@ -1424,10 +1424,35 @@ public class TechnicalRagOrchestrator : ITechnicalRagOrchestrator
         if (exactDocs.Count == 0 && repository != null)
         {
             var filter = ElectricalQueryExpander.ExtractVoltageFilter(query);
+            var reqDiameter = DimensionalQueryExpander.ExtractRequestedDiameter(query);
+            var reqWatts = DimensionalQueryExpander.ExtractRequestedMinWatts(query);
+
             if (filter != null)
             {
-                var filteredDocs = await repository.GetDocumentsByElectricalFilterAsync(filter.RequiredPhase, filter.TargetVoltage);
-                exactDocs = filteredDocs.ToList();
+                var filteredDocs = (await repository.GetDocumentsByElectricalFilterAsync(filter.RequiredPhase, filter.TargetVoltage)).ToList();
+
+                // If user specified a diameter (e.g. Ø400), candidate documents MUST match that diameter!
+                // Never pin irrelevant Ø710/Ø800 documents when the user specifically requested Ø400.
+                if (reqDiameter.HasValue)
+                {
+                    filteredDocs = filteredDocs.Where(d => d.DiameterMm.HasValue && Math.Abs(d.DiameterMm.Value - reqDiameter.Value) <= 5).ToList();
+                }
+
+                // If user specified minimum wattage (e.g. minimum 450W), filter accordingly
+                if (reqWatts.HasValue)
+                {
+                    filteredDocs = filteredDocs.Where(d => !d.PowerWatts.HasValue || d.PowerWatts.Value >= reqWatts.Value).ToList();
+                }
+
+                exactDocs = filteredDocs;
+            }
+            else if (reqDiameter.HasValue)
+            {
+                // Diameter-only query without explicit electrical filter
+                var allRepoDocs = await repository.GetAllDocumentsAsync();
+                exactDocs = allRepoDocs
+                    .Where(d => d.DiameterMm.HasValue && Math.Abs(d.DiameterMm.Value - reqDiameter.Value) <= 5)
+                    .ToList();
             }
         }
 

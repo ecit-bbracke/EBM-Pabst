@@ -247,6 +247,7 @@ public class CategorizationTests
     [InlineData("Hvorfor viser 6314H en fejl?", "TROUBLESHOOTING", "6314H")]
     [InlineData("Hvordan tilslutter jeg K3G560PC0401?", "PROCEDURE", "K3G560PC0401")]
     [InlineData("Beregn årlig energibesparelse og tilbagebetalingstid hvis vi udskifter 5 stk gamle AC blæsere med 250W forbrug med nye ebm-papst EC modeller (150W). Investeringen er 2.500 kr pr. ventilator, drifttiden er 8000 timer årligt og elprisen er 2 kr/kWh.", "CALCULATION", null)]
+    [InlineData("jeg skal bruge en EC ventilator i Ø400 og luftretning A. Hvis muligt gerne i 3x400V. Effekten må meget gerne være på minimum 450W", "SPEC_LOOKUP", null)]
     public async Task InputGovernor_ShouldShortCircuitDeterministicQueries_WithoutLlmCalls(
         string question, string expectedIntent, string? expectedProductCode)
     {

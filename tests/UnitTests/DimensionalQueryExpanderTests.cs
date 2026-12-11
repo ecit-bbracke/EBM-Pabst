@@ -66,4 +66,29 @@ public class DimensionalQueryExpanderTests
         Assert.Contains("119x119", expanded);
         Assert.Contains("compact fan", expanded);
     }
+
+    [Theory]
+    [InlineData("jeg skal bruge en EC ventilator i Ø400 og luftretning A", 400)]
+    [InlineData("blæser med diameter 355 mm", 355)]
+    [InlineData("ventilator i størrelse Ø560", 560)]
+    [InlineData("blæser på 120mm", 119)]
+    public void ExtractRequestedDiameter_whenQueryContainsDiameter_extractsCorrectStandardSize(string query, int expectedDiameter)
+    {
+        var result = DimensionalQueryExpander.ExtractRequestedDiameter(query);
+
+        Assert.NotNull(result);
+        Assert.Equal(expectedDiameter, result.Value);
+    }
+
+    [Theory]
+    [InlineData("Effekten må meget gerne være på minimum 450W", 450)]
+    [InlineData("effekt min. 500 W", 500)]
+    [InlineData("mindst 1000W forbrug", 1000)]
+    [InlineData("ventilator på 230V", null)]
+    public void ExtractRequestedMinWatts_whenQueryContainsMinPower_extractsWatts(string query, int? expectedWatts)
+    {
+        var result = DimensionalQueryExpander.ExtractRequestedMinWatts(query);
+
+        Assert.Equal(expectedWatts, result);
+    }
 }
